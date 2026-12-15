@@ -7,9 +7,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: ndk
         run: |
-          wget -q https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
-          unzip -q android-ndk-r26d-linux.zip
-          echo "NDK=$PWD/android-ndk-r26d" >> $GITHUB_ENV
+          wget -q https://dl.google.com/android/repository/android-ndk-r29-linux.zip
+          unzip -q android-ndk-r29-linux.zip
+          echo "NDK=$PWD/android-ndk-r29" >> $GITHUB_ENV
       - name: build
         run: make -C exploit PROJECT=x6528-5.4.210 NDK_ROOT="$NDK" -j2 bin
       - uses: actions/upload-artifact@v4
