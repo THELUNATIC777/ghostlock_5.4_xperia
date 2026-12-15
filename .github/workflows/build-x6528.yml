@@ -12,7 +12,27 @@ jobs:
           echo "NDK=$PWD/android-ndk-r29" >> $GITHUB_ENV
       - name: build
         run: make -C exploit PROJECT=x6528-5.4.210 NDK_ROOT="$NDK" -j2 bin
+      - name: perf test
+        run: |
+          cat > /tmp/perf.c <<'C'
+          #include <stdio.h>
+          #include <string.h>
+          #include <errno.h>
+          #include <sys/syscall.h>
+          #include <linux/perf_event.h>
+          int main(void){
+            struct perf_event_attr pe; memset(&pe,0,sizeof pe);
+            pe.size=sizeof pe; pe.type=PERF_TYPE_SOFTWARE;
+            pe.config=PERF_COUNT_SW_CPU_CLOCK; pe.sample_period=5000;
+            pe.sample_type=PERF_SAMPLE_IP; pe.exclude_user=1; pe.disabled=1;
+            int fd=syscall(__NR_perf_event_open,&pe,0,-1,-1,0);
+            printf("fd=%d errno=%d (%s)\n",fd,errno,strerror(errno));
+            return 0;
+          }
+          C
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
+            -static -O1 /tmp/perf.c -o exploit/build/x6528-5.4.210/bin/perf_test
       - uses: actions/upload-artifact@v4
         with:
           name: exploit-x6528
-          path: exploit/build/x6528-5.4.210/bin/exploit_static
+          path: exploit/build/x6528-5.4.210/bin/
