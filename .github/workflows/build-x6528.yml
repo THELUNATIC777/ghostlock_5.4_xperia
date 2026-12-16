@@ -12,27 +12,72 @@ jobs:
           echo "NDK=$PWD/android-ndk-r29" >> $GITHUB_ENV
       - name: build
         run: make -C exploit PROJECT=x6528-5.4.210 NDK_ROOT="$NDK" -j2 bin
-      - name: perf test
+      - name: probe
         run: |
-          cat > /tmp/perf.c <<'C'
+          mkdir -p exploit/build/x6528-5.4.210/bin
+          cat > /tmp/probe.c <<'C'
+          #define _GNU_SOURCE
           #include <stdio.h>
           #include <string.h>
           #include <errno.h>
+          #include <unistd.h>
+          #include <fcntl.h>
+          #include <stdint.h>
           #include <sys/syscall.h>
+          #include <sys/prctl.h>
           #include <linux/perf_event.h>
-          int main(void){
-            struct perf_event_attr pe; memset(&pe,0,sizeof pe);
-            pe.size=sizeof pe; pe.type=PERF_TYPE_SOFTWARE;
-            pe.config=PERF_COUNT_SW_CPU_CLOCK; pe.sample_period=5000;
-            pe.sample_type=PERF_SAMPLE_IP; pe.exclude_user=1; pe.disabled=1;
-            int fd=syscall(__NR_perf_event_open,&pe,0,-1,-1,0);
-            printf("fd=%d errno=%d (%s)\n",fd,errno,strerror(errno));
+
+          static void rd(const char *p) {
+            int fd = open(p, O_RDONLY);
+            if (fd < 0) { printf("[FAIL] open %-34s errno=%d (%s)\n", p, errno, strerror(errno)); return; }
+            char b[256];
+            ssize_t n = read(fd, b, sizeof b - 1);
+            close(fd);
+            if (n <= 0) { printf("[ OK ] open %-34s read=%zd\n", p, n); return; }
+            b[n] = 0;
+            for (ssize_t i = 0; i < n; i++) if (b[i] == '\n') b[i] = ' ';
+            printf("[ OK ] %s = %s\n", p, b);
+          }
+
+          static void perf_try(const char *lbl, uint32_t type, uint64_t cfg,
+                               int pid, int cpu, int xu, int xk, int xh, int xi) {
+            struct perf_event_attr pe;
+            memset(&pe, 0, sizeof pe);
+            pe.type = type; pe.size = sizeof pe; pe.config = cfg;
+            pe.sample_period = 5000; pe.sample_type = PERF_SAMPLE_IP;
+            pe.disabled = 1; pe.exclude_user = xu; pe.exclude_kernel = xk;
+            pe.exclude_hv = xh; pe.exclude_idle = xi;
+            errno = 0;
+            long fd = syscall(__NR_perf_event_open, &pe, pid, cpu, -1, 0L);
+            if (fd < 0) printf("[FAIL] %-46s errno=%d (%s)\n", lbl, errno, strerror(errno));
+            else { printf("[ OK ] %-46s fd=%ld\n", lbl, fd); close(fd); }
+          }
+
+          int main(void) {
+            printf("uid=%d euid=%d\n", getuid(), geteuid());
+            rd("/proc/self/attr/current");
+            printf("PR_GET_SECCOMP=%d\n", prctl(PR_GET_SECCOMP));
+            rd("/proc/sys/kernel/perf_event_paranoid");
+            rd("/proc/sys/kernel/kptr_restrict");
+            rd("/proc/kallsyms");
+            rd("/proc/timer_list");
+            rd("/proc/iomem");
+            rd("/dev/kmsg");
+            puts("--- perf_event_open ---");
+            perf_try("sw/cpu-clock task excl_user", PERF_TYPE_SOFTWARE, PERF_COUNT_SW_CPU_CLOCK, 0, -1, 1, 0, 1, 1);
+            perf_try("sw/cpu-clock task excl_user+kernel", PERF_TYPE_SOFTWARE, PERF_COUNT_SW_CPU_CLOCK, 0, -1, 1, 1, 1, 1);
+            perf_try("sw/cpu-clock task all", PERF_TYPE_SOFTWARE, PERF_COUNT_SW_CPU_CLOCK, 0, -1, 0, 0, 0, 0);
+            perf_try("sw/task-clock task excl_user", PERF_TYPE_SOFTWARE, PERF_COUNT_SW_TASK_CLOCK, 0, -1, 1, 0, 1, 1);
+            perf_try("sw/cpu-clock syswide cpu0", PERF_TYPE_SOFTWARE, PERF_COUNT_SW_CPU_CLOCK, -1, 0, 1, 0, 1, 1);
+            perf_try("hw/cpu-cycles task excl_user", PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES, 0, -1, 1, 0, 1, 1);
             return 0;
           }
           C
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
-            -static -O1 /tmp/perf.c -o exploit/build/x6528-5.4.210/bin/perf_test
+            -static -O1 /tmp/probe.c -o exploit/build/x6528-5.4.210/bin/perf_test
+          ls -l exploit/build/x6528-5.4.210/bin/
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: exploit-x6528
           path: exploit/build/x6528-5.4.210/bin/
