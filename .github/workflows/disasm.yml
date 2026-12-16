@@ -1,0 +1,35 @@
+name: disasm
+on: [workflow_dispatch]
+jobs:
+  disasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils-aarch64-linux-gnu python3-pip
+          pip install -q gdown
+      - name: fetch
+        run: |
+          gdown 11pFPowfbE41QRcDAJDYhG5HC7wyFGjXO -O boot.img \
+            || curl -L -o boot.img "https://drive.usercontent.google.com/download?id=11pFPowfbE41QRcDAJDYhG5HC7wyFGjXO&export=download&confirm=t"
+          ls -l boot.img
+      - name: extract
+        run: |
+          python3 - <<'P'
+          import struct
+          d = open('boot.img', 'rb').read()
+          i = d.find(b'ANDROID!')
+          ks = struct.unpack_from('<I', d, i + 8)[0]
+          ps = struct.unpack_from('<I', d, i + 36)[0]
+          off = ((i + ps - 1) // ps) * ps + ps
+          print('hdr', i, 'ks', ks, 'ps', ps, 'koff', off)
+          open('kernel.bin', 'wb').write(d[off:off + ks])
+          P
+      - name: disasm
+        run: |
+          aarch64-linux-gnu-objdump -D -b binary -m aarch64 \
+            --adjust-vma=0xffffffc010080000 \
+            --start-address=0xffffffc01052e800 \
+            --stop-address=0xffffffc01052fd00 kernel.bin
