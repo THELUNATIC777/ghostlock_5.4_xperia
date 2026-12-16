@@ -29,7 +29,7 @@ jobs:
           P
       - name: disasm
         run: |
-          for r in 0xffffffc01052e8d4:0xffffffc01052efe0 0xffffffc01052efe0:0xffffffc01052f060; do
+          for r in 0xffffffc0102cace4:0xffffffc0102cadc0 0xffffffc0102c672c:0xffffffc0102c67c0 0xffffffc01052fc70:0xffffffc01052fd00; do
             a=${r%%:*}; b=${r##*:}
             echo "===== $a"
             aarch64-linux-gnu-objdump -D -b binary -m aarch64 \
