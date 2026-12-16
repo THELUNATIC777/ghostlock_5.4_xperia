@@ -22,9 +22,9 @@ jobs:
           d = open('boot.img', 'rb').read()
           i = d.find(b'ANDROID!')
           ks = struct.unpack_from('<I', d, i + 8)[0]
-          ps = struct.unpack_from('<I', d, i + 36)[0]
+          ps = 4096
           off = ((i + ps - 1) // ps) * ps + ps
-          print('hdr', i, 'ks', ks, 'ps', ps, 'koff', off)
+          print('hdr', i, 'ks', ks, 'koff', off)
           open('kernel.bin', 'wb').write(d[off:off + ks])
           P
       - name: disasm
