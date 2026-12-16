@@ -27,7 +27,7 @@ jobs:
           #include <sys/ioctl.h>
           #include <linux/perf_event.h>
 
-          #define RING_SIZE (32 * 4096)
+          #define RING_SIZE (128 * 4096)
           struct ent { uint64_t ip; int n; };
 
           static uint8_t *g_data;
@@ -54,12 +54,13 @@ jobs:
             g_data = (uint8_t *)base + 4096;
             ioctl(fd, PERF_EVENT_IOC_RESET, 0);
             ioctl(fd, PERF_EVENT_IOC_ENABLE, 0);
-            for (int i = 0; i < 400000; i++) getpid();
+            for (int i = 0; i < 200000; i++) syscall(__NR_gettid);
             ioctl(fd, PERF_EVENT_IOC_DISABLE, 0);
 
             struct perf_event_mmap_page *mp = base;
+            __sync_synchronize();
             uint64_t head = mp->data_head, tail = mp->data_tail;
-            struct ent tab[256]; int nt = 0, samples = 0;
+            struct ent tab[512]; int nt = 0, samples = 0;
             while (tail < head) {
               struct perf_event_header h;
               rcopy(tail % RING_SIZE, &h, sizeof h);
@@ -71,7 +72,7 @@ jobs:
                 if (ip > 0xffffffc000000000ULL) {
                   int k;
                   for (k = 0; k < nt; k++) if (tab[k].ip == ip) { tab[k].n++; break; }
-                  if (k == nt && nt < 256) { tab[nt].ip = ip; tab[nt].n = 1; nt++; }
+                  if (k == nt && nt < 512) { tab[nt].ip = ip; tab[nt].n = 1; nt++; }
                 }
               }
               tail += h.size;
@@ -82,10 +83,9 @@ jobs:
               for (int j = i + 1; j < nt; j++)
                 if (tab[j].n > tab[i].n) { struct ent t = tab[i]; tab[i] = tab[j]; tab[j] = t; }
             for (int i = 0; i < nt && i < 12; i++)
-              printf("  ip=%016llx n=%d low21=%06llx page=%016llx\n",
+              printf("  ip=%016llx n=%d off=%06llx\n",
                 (unsigned long long)tab[i].ip, tab[i].n,
-                (unsigned long long)(tab[i].ip & 0x1fffffULL),
-                (unsigned long long)(tab[i].ip & ~0x1fffffULL));
+                (unsigned long long)(tab[i].ip & 0x1fffffULL));
             return 0;
           }
           C
