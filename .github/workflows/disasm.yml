@@ -29,6 +29,8 @@ jobs:
           P
       - name: disasm
         run: for r in 0xffffffc01052fca0:0xffffffc01052fd40; do
+            a=${r%%:*}
+            b=${r##*:}
             echo "===== $a"
             aarch64-linux-gnu-objdump -D -b binary -m aarch64 \
               --adjust-vma=0xffffffc010080000 --start-address=$a --stop-address=$b kernel.bin
