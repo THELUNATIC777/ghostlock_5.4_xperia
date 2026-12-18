@@ -28,7 +28,8 @@ jobs:
           open('kernel.bin', 'wb').write(d[off:off + ks])
           P
       - name: disasm
-        run: for r in 0xffffffc01052fca0:0xffffffc01052fd40; do
+        run: |
+          for r in 0xffffffc01052fca0:0xffffffc01052fd40; do
             a=${r%%:*}
             b=${r##*:}
             echo "===== $a"
