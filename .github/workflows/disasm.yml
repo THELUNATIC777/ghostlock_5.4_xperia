@@ -29,7 +29,7 @@ jobs:
           P
       - name: disasm
         run: |
-          for r in 0xffffffc01052fca0:0xffffffc01052fd40; do
+          for r in 0xffffffc01052fd40:0xffffffc01052ff80; do
             a=${r%%:*}
             b=${r##*:}
             echo "===== $a"
